@@ -1,10 +1,15 @@
-package com.example.bypasstest
+package com.example.kangle
 
+import android.animation.ValueAnimator
 import android.annotation.SuppressLint
+import android.graphics.Color
+import android.graphics.drawable.GradientDrawable
 import android.os.Bundle
 import android.text.InputType
+import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
+import android.view.animation.AccelerateDecelerateInterpolator
 import android.webkit.WebChromeClient
 import android.webkit.WebView
 import android.webkit.WebViewClient
@@ -12,7 +17,9 @@ import android.widget.Button
 import android.widget.CheckBox
 import android.widget.EditText
 import android.widget.FrameLayout
+import android.widget.ImageView
 import android.widget.LinearLayout
+import android.widget.TextView
 import android.widget.Toast
 import androidx.activity.OnBackPressedCallback
 import androidx.appcompat.app.AppCompatActivity
@@ -23,20 +30,43 @@ import androidx.webkit.WebViewCompat
 import androidx.webkit.WebViewFeature
 
 /**
- * Тестовая оболочка для СВОЕГО сайта: WebView, в который до выполнения
- * скриптов страницы внедряется подмена Visibility/Focus API.
- * Нужна, чтобы проверить, ловит ли ваш детектор типовые обходы на Android.
+ * Kangle: тестовая оболочка для СВОЕГО сайта.
+ * WebView, в который до выполнения скриптов страницы внедряется подмена
+ * Visibility/Focus API — чтобы проверить, ловит ли ваш детектор типовые обходы.
  */
 class MainActivity : AppCompatActivity() {
+
+    // ---- палитра ----
+    private val pinkBg = Color.parseColor("#FFF0F6")
+    private val pinkHeader = Color.parseColor("#FBCFE8")
+    private val pinkAccent = Color.parseColor("#EC4899")
+    private val pinkAccentDark = Color.parseColor("#BE185D")
+    private val pinkField = Color.parseColor("#FFFFFF")
+    private val pinkBorder = Color.parseColor("#F472B6")
+    private val textDark = Color.parseColor("#4A044E")
 
     private lateinit var web: WebView
     private lateinit var root: FrameLayout
     private lateinit var url: EditText
     private lateinit var cbSpoof: CheckBox
     private lateinit var cbHard: CheckBox
+    private lateinit var panel: LinearLayout
+    private lateinit var toggleBtn: Button
+    private var panelHeight = 0
+    private var panelVisible = true
     private var handler: ScriptHandler? = null
     private var customView: View? = null
     private var customCb: WebChromeClient.CustomViewCallback? = null
+
+    private fun dp(v: Int) = (v * resources.displayMetrics.density).toInt()
+
+    private fun pillBackground(fill: Int, stroke: Int, strokeWidth: Int = dp(1)): GradientDrawable {
+        val d = GradientDrawable()
+        d.cornerRadius = dp(14).toFloat()
+        d.setColor(fill)
+        d.setStroke(strokeWidth, stroke)
+        return d
+    }
 
     @SuppressLint("SetJavaScriptEnabled")
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -44,19 +74,93 @@ class MainActivity : AppCompatActivity() {
         val match = ViewGroup.LayoutParams.MATCH_PARENT
         val wrap = ViewGroup.LayoutParams.WRAP_CONTENT
 
+        // ---------- шапка: лого + название ----------
+        val logo = ImageView(this).apply {
+            setImageResource(R.drawable.logo)
+            layoutParams = LinearLayout.LayoutParams(dp(40), dp(40)).apply { marginEnd = dp(10) }
+        }
+        val title = TextView(this).apply {
+            text = "Kangle"
+            setTextColor(pinkAccentDark)
+            textSize = 20f
+            setTypeface(typeface, android.graphics.Typeface.BOLD)
+        }
+        val header = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setBackgroundColor(pinkHeader)
+            setPadding(dp(14), dp(12), dp(14), dp(12))
+            addView(logo)
+            addView(title)
+        }
+
+        // ---------- кнопка скрыть/показать панель ----------
+        toggleBtn = Button(this).apply {
+            text = "▲  Скрыть панель"
+            setTextColor(Color.WHITE)
+            background = pillBackground(pinkAccent, pinkAccentDark)
+            setPadding(dp(14), dp(8), dp(14), dp(8))
+            isAllCaps = false
+        }
+
+        // ---------- поле адреса ----------
         url = EditText(this).apply {
             setText("https://")
             setSingleLine()
             inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_URI
-        }
-        cbSpoof = CheckBox(this).apply { text = "Подмена"; isChecked = true }
-        cbHard = CheckBox(this).apply { text = "Жёсткий режим" }
-        val go = Button(this).apply { text = "Открыть"; setOnClickListener { open() } }
-        val controls = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            addView(cbSpoof); addView(cbHard); addView(go)
+            setTextColor(textDark)
+            setHintTextColor(Color.parseColor("#D879B5"))
+            hint = "Адрес вашего сайта"
+            background = pillBackground(pinkField, pinkBorder)
+            setPadding(dp(14), dp(10), dp(14), dp(10))
         }
 
+        // ---------- чекбоксы + кнопка открыть ----------
+        cbSpoof = CheckBox(this).apply {
+            text = "Подмена"
+            isChecked = true
+            setTextColor(textDark)
+            buttonTintList = android.content.res.ColorStateList.valueOf(pinkAccent)
+        }
+        cbHard = CheckBox(this).apply {
+            text = "Жёсткий режим"
+            setTextColor(textDark)
+            buttonTintList = android.content.res.ColorStateList.valueOf(pinkAccent)
+        }
+        val openBtn = Button(this).apply {
+            text = "Открыть"
+            setTextColor(Color.WHITE)
+            background = pillBackground(pinkAccentDark, pinkAccentDark)
+            isAllCaps = false
+            setOnClickListener { open() }
+        }
+        val controls = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(0, dp(8), 0, 0)
+            addView(cbSpoof, LinearLayout.LayoutParams(0, wrap, 1f))
+            addView(cbHard, LinearLayout.LayoutParams(0, wrap, 1f))
+            addView(openBtn, LinearLayout.LayoutParams(wrap, wrap))
+        }
+
+        // ---------- скрываемая панель (адрес + чекбоксы) ----------
+        panel = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setBackgroundColor(pinkBg)
+            setPadding(dp(14), dp(12), dp(14), dp(14))
+            addView(url, LinearLayout.LayoutParams(match, wrap))
+            addView(controls, LinearLayout.LayoutParams(match, wrap))
+        }
+        val toggleRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER
+            setBackgroundColor(pinkBg)
+            setPadding(0, dp(8), 0, dp(4))
+            addView(toggleBtn)
+        }
+        toggleBtn.setOnClickListener { togglePanel() }
+
+        // ---------- WebView ----------
         web = WebView(this).apply {
             settings.javaScriptEnabled = true
             settings.domStorageEnabled = true
@@ -81,12 +185,19 @@ class MainActivity : AppCompatActivity() {
 
         val column = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            addView(url, LinearLayout.LayoutParams(match, wrap))
-            addView(controls, LinearLayout.LayoutParams(match, wrap))
+            addView(header, LinearLayout.LayoutParams(match, wrap))
+            addView(panel, LinearLayout.LayoutParams(match, wrap))
+            addView(toggleRow, LinearLayout.LayoutParams(match, wrap))
             addView(web, LinearLayout.LayoutParams(match, 0, 1f))
         }
-        root = FrameLayout(this).apply { addView(column, FrameLayout.LayoutParams(match, match)) }
+        root = FrameLayout(this).apply {
+            setBackgroundColor(Color.BLACK)
+            addView(column, FrameLayout.LayoutParams(match, match))
+        }
         setContentView(root)
+
+        // измеряем высоту панели один раз после разметки, чтобы знать, до чего анимировать
+        panel.post { panelHeight = panel.height }
 
         onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
             override fun handleOnBackPressed() {
@@ -97,6 +208,24 @@ class MainActivity : AppCompatActivity() {
                 }
             }
         })
+    }
+
+    private fun togglePanel() {
+        val target = if (panelVisible) 0 else (if (panelHeight > 0) panelHeight else panel.height)
+        val start = panel.height
+        val lp = panel.layoutParams
+        ValueAnimator.ofInt(start, target).apply {
+            duration = 220
+            interpolator = AccelerateDecelerateInterpolator()
+            addUpdateListener {
+                lp.height = it.animatedValue as Int
+                panel.layoutParams = lp
+                panel.alpha = if (target == 0) 1f - it.animatedFraction else it.animatedFraction
+            }
+            start()
+        }
+        panelVisible = !panelVisible
+        toggleBtn.text = if (panelVisible) "▲  Скрыть панель" else "▼  Показать панель"
     }
 
     private fun open() {
