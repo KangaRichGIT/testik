@@ -18,13 +18,13 @@ jobs:
         with:
           gradle-version: '8.7'
 
-      - name: Generate Android project around MainActivity.kt
+      - name: Generate Android project around MainActivity.kt and icon.png
         run: |
           mkdir -p proj
           cat > proj/settings.gradle <<'EOF'
           pluginManagement { repositories { google(); mavenCentral(); gradlePluginPortal() } }
           dependencyResolutionManagement { repositories { google(); mavenCentral() } }
-          rootProject.name = "BypassTest"
+          rootProject.name = "Kangle"
           include ':app'
           EOF
           cat > proj/build.gradle <<'EOF'
@@ -44,10 +44,10 @@ jobs:
               id 'org.jetbrains.kotlin.android'
           }
           android {
-              namespace 'com.example.bypasstest'
+              namespace 'com.example.kangle'
               compileSdk 34
               defaultConfig {
-                  applicationId 'com.example.bypasstest'
+                  applicationId 'com.example.kangle'
                   minSdk 24
                   targetSdk 34
                   versionCode 1
@@ -65,13 +65,18 @@ jobs:
               implementation 'androidx.webkit:webkit:1.11.0'
           }
           EOF
-          mkdir -p proj/app/src/main
+          mkdir -p proj/app/src/main/java/com/example/kangle
+          mkdir -p proj/app/src/main/res/mipmap-xxxhdpi
+          mkdir -p proj/app/src/main/res/drawable
+          mkdir -p proj/app/src/main/res/values
           cat > proj/app/src/main/AndroidManifest.xml <<'EOF'
           <?xml version="1.0" encoding="utf-8"?>
           <manifest xmlns:android="http://schemas.android.com/apk/res/android">
               <uses-permission android:name="android.permission.INTERNET" />
               <application
-                  android:label="Bypass Test"
+                  android:label="Kangle"
+                  android:icon="@mipmap/ic_launcher"
+                  android:roundIcon="@mipmap/ic_launcher"
                   android:usesCleartextTraffic="true"
                   android:theme="@style/Theme.AppCompat.Light.NoActionBar">
                   <activity
@@ -87,8 +92,17 @@ jobs:
               </application>
           </manifest>
           EOF
-          mkdir -p proj/app/src/main/java/com/example/bypasstest
-          cp MainActivity.kt proj/app/src/main/java/com/example/bypasstest/MainActivity.kt
+          cat > proj/app/src/main/res/values/strings.xml <<'EOF'
+          <resources>
+              <string name="app_name">Kangle</string>
+          </resources>
+          EOF
+
+      - name: Place icon.png as launcher icon and in-app logo
+        run: |
+          cp icon.png proj/app/src/main/res/mipmap-xxxhdpi/ic_launcher.png
+          cp icon.png proj/app/src/main/res/drawable/logo.png
+          cp MainActivity.kt proj/app/src/main/java/com/example/kangle/MainActivity.kt
 
       - name: Accept SDK licenses
         run: yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null || true
@@ -99,5 +113,5 @@ jobs:
 
       - uses: actions/upload-artifact@v4
         with:
-          name: BypassTest-apk
+          name: Kangle-apk
           path: proj/app/build/outputs/apk/debug/app-debug.apk
