@@ -74,33 +74,31 @@ class MainActivity : AppCompatActivity() {
         val match = ViewGroup.LayoutParams.MATCH_PARENT
         val wrap = ViewGroup.LayoutParams.WRAP_CONTENT
 
-        // ---------- шапка: лого + название ----------
+        // ---------- шапка: лого + маленькая кнопка скрыть/показать панель в правом верхнем углу ----------
         val logo = ImageView(this).apply {
             setImageResource(R.drawable.logo)
-            layoutParams = LinearLayout.LayoutParams(dp(40), dp(40)).apply { marginEnd = dp(10) }
+            layoutParams = LinearLayout.LayoutParams(dp(40), dp(40))
         }
-        val title = TextView(this).apply {
-            text = "Kangle"
-            setTextColor(pinkAccentDark)
-            textSize = 20f
-            setTypeface(typeface, android.graphics.Typeface.BOLD)
+        toggleBtn = Button(this).apply {
+            text = "▲"
+            textSize = 11f
+            setTextColor(Color.WHITE)
+            background = pillBackground(pinkAccent, pinkAccentDark, dp(1))
+            setPadding(dp(8), dp(2), dp(8), dp(2))
+            minWidth = 0
+            minimumWidth = 0
+            minHeight = 0
+            minimumHeight = 0
+            isAllCaps = false
         }
         val header = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
             setBackgroundColor(pinkHeader)
-            setPadding(dp(14), dp(12), dp(14), dp(12))
+            setPadding(dp(14), dp(10), dp(14), dp(10))
             addView(logo)
-            addView(title)
-        }
-
-        // ---------- кнопка скрыть/показать панель ----------
-        toggleBtn = Button(this).apply {
-            text = "▲  Скрыть панель"
-            setTextColor(Color.WHITE)
-            background = pillBackground(pinkAccent, pinkAccentDark)
-            setPadding(dp(14), dp(8), dp(14), dp(8))
-            isAllCaps = false
+            addView(View(this@MainActivity), LinearLayout.LayoutParams(0, 0, 1f)) // растяжка
+            addView(toggleBtn, LinearLayout.LayoutParams(wrap, wrap))
         }
 
         // ---------- поле адреса ----------
@@ -151,13 +149,6 @@ class MainActivity : AppCompatActivity() {
             addView(url, LinearLayout.LayoutParams(match, wrap))
             addView(controls, LinearLayout.LayoutParams(match, wrap))
         }
-        val toggleRow = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER
-            setBackgroundColor(pinkBg)
-            setPadding(0, dp(8), 0, dp(4))
-            addView(toggleBtn)
-        }
         toggleBtn.setOnClickListener { togglePanel() }
 
         // ---------- WebView ----------
@@ -187,7 +178,6 @@ class MainActivity : AppCompatActivity() {
             orientation = LinearLayout.VERTICAL
             addView(header, LinearLayout.LayoutParams(match, wrap))
             addView(panel, LinearLayout.LayoutParams(match, wrap))
-            addView(toggleRow, LinearLayout.LayoutParams(match, wrap))
             addView(web, LinearLayout.LayoutParams(match, 0, 1f))
         }
         root = FrameLayout(this).apply {
@@ -225,7 +215,7 @@ class MainActivity : AppCompatActivity() {
             start()
         }
         panelVisible = !panelVisible
-        toggleBtn.text = if (panelVisible) "▲  Скрыть панель" else "▼  Показать панель"
+        toggleBtn.text = if (panelVisible) "▲" else "▼"
     }
 
     private fun open() {
