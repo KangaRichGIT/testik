@@ -74,31 +74,19 @@ class MainActivity : AppCompatActivity() {
         val match = ViewGroup.LayoutParams.MATCH_PARENT
         val wrap = ViewGroup.LayoutParams.WRAP_CONTENT
 
-        // ---------- шапка: лого + маленькая кнопка скрыть/показать панель в правом верхнем углу ----------
-        val logo = ImageView(this).apply {
-            setImageResource(R.drawable.logo)
-            layoutParams = LinearLayout.LayoutParams(dp(40), dp(40))
-        }
+        // ---------- маленькая плавающая кнопка раскрыть/скрыть панель ----------
+        // Когда панель скрыта, это ЕДИНСТВЕННОЕ, что видно поверх страницы: ни лого, ни розовой полосы.
         toggleBtn = Button(this).apply {
-            text = "▲"
+            text = "▼"
             textSize = 11f
             setTextColor(Color.WHITE)
             background = pillBackground(pinkAccent, pinkAccentDark, dp(1))
-            setPadding(dp(8), dp(2), dp(8), dp(2))
+            setPadding(dp(10), dp(2), dp(10), dp(2))
             minWidth = 0
             minimumWidth = 0
             minHeight = 0
             minimumHeight = 0
             isAllCaps = false
-        }
-        val header = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-            setBackgroundColor(pinkHeader)
-            setPadding(dp(14), dp(10), dp(14), dp(10))
-            addView(logo)
-            addView(View(this@MainActivity), LinearLayout.LayoutParams(0, 0, 1f)) // растяжка
-            addView(toggleBtn, LinearLayout.LayoutParams(wrap, wrap))
         }
 
         // ---------- поле адреса ----------
@@ -174,20 +162,30 @@ class MainActivity : AppCompatActivity() {
         }
         WebView.setWebContentsDebuggingEnabled(true)
 
-        val column = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            addView(header, LinearLayout.LayoutParams(match, wrap))
-            addView(panel, LinearLayout.LayoutParams(match, wrap))
-            addView(web, LinearLayout.LayoutParams(match, 0, 1f))
-        }
+        // WebView — на весь экран, панель и кнопка лежат поверх него как независимые оверлеи,
+        // а не в общей колонке: так скрытая панель не оставляет после себя никакой полосы.
         root = FrameLayout(this).apply {
             setBackgroundColor(Color.BLACK)
-            addView(column, FrameLayout.LayoutParams(match, match))
+            addView(web, FrameLayout.LayoutParams(match, match))
+            addView(panel, FrameLayout.LayoutParams(match, wrap, Gravity.TOP))
+            addView(
+                toggleBtn,
+                FrameLayout.LayoutParams(wrap, wrap, Gravity.TOP or Gravity.END).apply {
+                    topMargin = dp(10); rightMargin = dp(10)
+                }
+            )
         }
         setContentView(root)
 
-        // измеряем высоту панели один раз после разметки, чтобы знать, до чего анимировать
-        panel.post { panelHeight = panel.height }
+        // измеряем высоту панели один раз после разметки, чтобы знать, до чего анимировать,
+        // и сразу прячем её без анимации — старт со свёрнутым видом.
+        panel.post {
+            panelHeight = panel.height
+            panel.layoutParams = (panel.layoutParams as FrameLayout.LayoutParams).apply { height = 0 }
+            panel.visibility = View.GONE
+            panelVisible = false
+            toggleBtn.text = "▼"
+        }
 
         onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
             override fun handleOnBackPressed() {
@@ -201,20 +199,29 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun togglePanel() {
-        val target = if (panelVisible) 0 else (if (panelHeight > 0) panelHeight else panel.height)
+        val opening = !panelVisible
+        val target = if (opening) (if (panelHeight > 0) panelHeight else panel.height) else 0
         val start = panel.height
-        val lp = panel.layoutParams
+        val lp = panel.layoutParams as FrameLayout.LayoutParams
+        if (opening) { panel.visibility = View.VISIBLE; panel.alpha = 0f }
         ValueAnimator.ofInt(start, target).apply {
             duration = 220
             interpolator = AccelerateDecelerateInterpolator()
             addUpdateListener {
                 lp.height = it.animatedValue as Int
                 panel.layoutParams = lp
-                panel.alpha = if (target == 0) 1f - it.animatedFraction else it.animatedFraction
+                panel.alpha = if (opening) it.animatedFraction else 1f - it.animatedFraction
+            }
+            if (!opening) {
+                addListener(object : android.animation.AnimatorListenerAdapter() {
+                    override fun onAnimationEnd(animation: android.animation.Animator) {
+                        panel.visibility = View.GONE
+                    }
+                })
             }
             start()
         }
-        panelVisible = !panelVisible
+        panelVisible = opening
         toggleBtn.text = if (panelVisible) "▲" else "▼"
     }
 
