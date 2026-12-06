@@ -4,6 +4,7 @@ import android.animation.ValueAnimator
 import android.annotation.SuppressLint
 import android.graphics.Color
 import android.graphics.drawable.GradientDrawable
+import android.net.Uri
 import android.os.Bundle
 import android.text.InputType
 import android.view.Gravity
@@ -11,15 +12,13 @@ import android.view.View
 import android.view.ViewGroup
 import android.view.animation.AccelerateDecelerateInterpolator
 import android.webkit.WebChromeClient
+import android.webkit.WebSettings
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import android.widget.Button
-import android.widget.CheckBox
 import android.widget.EditText
 import android.widget.FrameLayout
-import android.widget.ImageView
 import android.widget.LinearLayout
-import android.widget.TextView
 import android.widget.Toast
 import androidx.activity.OnBackPressedCallback
 import androidx.appcompat.app.AppCompatActivity
@@ -31,14 +30,20 @@ import androidx.webkit.WebViewFeature
 
 /**
  * Kangle: тестовая оболочка для СВОЕГО сайта.
- * WebView, в который до выполнения скриптов страницы внедряется подмена
- * Visibility/Focus API — чтобы проверить, ловит ли ваш детектор типовые обходы.
+ * Подмена Visibility/Focus API (и её "жёсткий" вариант, маскирующий сами следы
+ * подмены) включены ВСЕГДА, без переключателей — ровно так, как если бы это
+ * делало стороннее расширение, только без самого расширения.
+ *
+ * Подмена работает только потому, что WebView умеет впрыснуть скрипт в страницу
+ * раньше, чем выполнится код самого сайта (addDocumentStartJavaScript). Без
+ * WebView этого встраивания не существует — открыть сайт в системном браузере
+ * через Intent можно, но тогда приложение вообще не имеет доступа к странице,
+ * и вся подмена работать перестаёт.
  */
 class MainActivity : AppCompatActivity() {
 
     // ---- палитра ----
     private val pinkBg = Color.parseColor("#FFF0F6")
-    private val pinkHeader = Color.parseColor("#FBCFE8")
     private val pinkAccent = Color.parseColor("#EC4899")
     private val pinkAccentDark = Color.parseColor("#BE185D")
     private val pinkField = Color.parseColor("#FFFFFF")
@@ -48,8 +53,7 @@ class MainActivity : AppCompatActivity() {
     private lateinit var web: WebView
     private lateinit var root: FrameLayout
     private lateinit var url: EditText
-    private lateinit var cbSpoof: CheckBox
-    private lateinit var cbHard: CheckBox
+    private lateinit var query: EditText
     private lateinit var panel: LinearLayout
     private lateinit var toggleBtn: Button
     private var panelHeight = 0
@@ -60,9 +64,9 @@ class MainActivity : AppCompatActivity() {
 
     private fun dp(v: Int) = (v * resources.displayMetrics.density).toInt()
 
-    private fun pillBackground(fill: Int, stroke: Int, strokeWidth: Int = dp(1)): GradientDrawable {
+    private fun pillBackground(fill: Int, stroke: Int, strokeWidth: Int = dp(1), radius: Int = 14): GradientDrawable {
         val d = GradientDrawable()
-        d.cornerRadius = dp(14).toFloat()
+        d.cornerRadius = dp(radius).toFloat()
         d.setColor(fill)
         d.setStroke(strokeWidth, stroke)
         return d
@@ -75,21 +79,18 @@ class MainActivity : AppCompatActivity() {
         val wrap = ViewGroup.LayoutParams.WRAP_CONTENT
 
         // ---------- маленькая плавающая кнопка раскрыть/скрыть панель ----------
-        // Когда панель скрыта, это ЕДИНСТВЕННОЕ, что видно поверх страницы: ни лого, ни розовой полосы.
+        // Когда панель скрыта, это ЕДИНСТВЕННОЕ, что видно поверх страницы.
         toggleBtn = Button(this).apply {
-            text = "▼"
+            text = "▲"
             textSize = 11f
             setTextColor(Color.WHITE)
             background = pillBackground(pinkAccent, pinkAccentDark, dp(1))
             setPadding(dp(10), dp(2), dp(10), dp(2))
-            minWidth = 0
-            minimumWidth = 0
-            minHeight = 0
-            minimumHeight = 0
+            minWidth = 0; minimumWidth = 0; minHeight = 0; minimumHeight = 0
             isAllCaps = false
         }
 
-        // ---------- поле адреса ----------
+        // ---------- поле адреса сайта ----------
         url = EditText(this).apply {
             setText("https://")
             setSingleLine()
@@ -100,42 +101,53 @@ class MainActivity : AppCompatActivity() {
             background = pillBackground(pinkField, pinkBorder)
             setPadding(dp(14), dp(10), dp(14), dp(10))
         }
-
-        // ---------- чекбоксы + кнопка открыть ----------
-        cbSpoof = CheckBox(this).apply {
-            text = "Подмена"
-            isChecked = true
-            setTextColor(textDark)
-            buttonTintList = android.content.res.ColorStateList.valueOf(pinkAccent)
-        }
-        cbHard = CheckBox(this).apply {
-            text = "Жёсткий режим"
-            setTextColor(textDark)
-            buttonTintList = android.content.res.ColorStateList.valueOf(pinkAccent)
-        }
         val openBtn = Button(this).apply {
-            text = "Открыть"
+            text = "Открыть сайт"
             setTextColor(Color.WHITE)
             background = pillBackground(pinkAccentDark, pinkAccentDark)
             isAllCaps = false
-            setOnClickListener { open() }
-        }
-        val controls = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-            setPadding(0, dp(8), 0, 0)
-            addView(cbSpoof, LinearLayout.LayoutParams(0, wrap, 1f))
-            addView(cbHard, LinearLayout.LayoutParams(0, wrap, 1f))
-            addView(openBtn, LinearLayout.LayoutParams(wrap, wrap))
+            setOnClickListener { openUrl() }
         }
 
-        // ---------- скрываемая панель (адрес + чекбоксы) ----------
+        // ---------- отдельная поисковая строка ----------
+        query = EditText(this).apply {
+            setSingleLine()
+            inputType = InputType.TYPE_CLASS_TEXT
+            setTextColor(textDark)
+            setHintTextColor(Color.parseColor("#D879B5"))
+            hint = "Поисковый запрос"
+            background = pillBackground(pinkField, pinkBorder)
+            setPadding(dp(14), dp(10), dp(14), dp(10))
+        }
+        val searchBtn = Button(this).apply {
+            text = "Искать"
+            setTextColor(Color.WHITE)
+            background = pillBackground(pinkAccent, pinkAccentDark)
+            isAllCaps = false
+            setOnClickListener { openSearch() }
+        }
+
+        val urlRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            addView(url, LinearLayout.LayoutParams(0, wrap, 1f))
+            addView(openBtn, LinearLayout.LayoutParams(wrap, wrap).apply { marginStart = dp(8) })
+        }
+        val searchRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(0, dp(10), 0, 0)
+            addView(query, LinearLayout.LayoutParams(0, wrap, 1f))
+            addView(searchBtn, LinearLayout.LayoutParams(wrap, wrap).apply { marginStart = dp(8) })
+        }
+
+        // ---------- панель целиком: розовая карточка посередине экрана ----------
         panel = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setBackgroundColor(pinkBg)
-            setPadding(dp(14), dp(12), dp(14), dp(14))
-            addView(url, LinearLayout.LayoutParams(match, wrap))
-            addView(controls, LinearLayout.LayoutParams(match, wrap))
+            background = pillBackground(pinkBg, pinkAccent, dp(2), radius = 18)
+            setPadding(dp(16), dp(16), dp(16), dp(16))
+            addView(urlRow, LinearLayout.LayoutParams(match, wrap))
+            addView(searchRow, LinearLayout.LayoutParams(match, wrap))
         }
         toggleBtn.setOnClickListener { togglePanel() }
 
@@ -144,6 +156,12 @@ class MainActivity : AppCompatActivity() {
             settings.javaScriptEnabled = true
             settings.domStorageEnabled = true
             settings.mediaPlaybackRequiresUserGesture = false
+            // Стандартный User-Agent WebView содержит токен "; wv)" и кусок "Version/4.0 ",
+            // по которым многие сайты отличают встроенный WebView от обычного Chrome.
+            // Подчищаем строку до вида обычного мобильного Chrome.
+            settings.userAgentString = WebSettings.getDefaultUserAgent(this@MainActivity)
+                .replace("; wv", "")
+                .replace(Regex("Version/[0-9.]+ "), "")
             webViewClient = WebViewClient()
             webChromeClient = object : WebChromeClient() {
                 // Без этого document.documentElement.requestFullscreen() в WebView не работает
@@ -162,12 +180,15 @@ class MainActivity : AppCompatActivity() {
         }
         WebView.setWebContentsDebuggingEnabled(true)
 
-        // WebView — на весь экран, панель и кнопка лежат поверх него как независимые оверлеи,
-        // а не в общей колонке: так скрытая панель не оставляет после себя никакой полосы.
+        // WebView — на весь экран, панель (посередине экрана) и кнопка — независимые
+        // оверлеи поверх него, а не общая колонка: скрытая панель не оставляет полосы.
         root = FrameLayout(this).apply {
             setBackgroundColor(Color.BLACK)
             addView(web, FrameLayout.LayoutParams(match, match))
-            addView(panel, FrameLayout.LayoutParams(match, wrap, Gravity.TOP))
+            addView(
+                panel,
+                FrameLayout.LayoutParams(dp(320), wrap, Gravity.CENTER)
+            )
             addView(
                 toggleBtn,
                 FrameLayout.LayoutParams(wrap, wrap, Gravity.TOP or Gravity.END).apply {
@@ -177,15 +198,8 @@ class MainActivity : AppCompatActivity() {
         }
         setContentView(root)
 
-        // измеряем высоту панели один раз после разметки, чтобы знать, до чего анимировать,
-        // и сразу прячем её без анимации — старт со свёрнутым видом.
-        panel.post {
-            panelHeight = panel.height
-            panel.layoutParams = (panel.layoutParams as FrameLayout.LayoutParams).apply { height = 0 }
-            panel.visibility = View.GONE
-            panelVisible = false
-            toggleBtn.text = "▼"
-        }
+        // При первом запуске панель видна и стоит посередине экрана — ничего сворачивать не нужно.
+        panel.post { panelHeight = panel.height }
 
         onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
             override fun handleOnBackPressed() {
@@ -225,20 +239,29 @@ class MainActivity : AppCompatActivity() {
         toggleBtn.text = if (panelVisible) "▲" else "▼"
     }
 
-    private fun open() {
+    /** Подмена и жёсткий режим включены всегда — переключателей больше нет. */
+    private fun injectAlways() {
         handler?.remove(); handler = null
-        if (cbSpoof.isChecked) {
-            if (WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT)) {
-                handler = WebViewCompat.addDocumentStartJavaScript(
-                    web, buildScript(cbHard.isChecked), setOf("*")
-                )
-            } else {
-                Toast.makeText(this, "WebView не поддерживает document-start скрипты, обновите System WebView", Toast.LENGTH_LONG).show()
-            }
+        if (WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT)) {
+            handler = WebViewCompat.addDocumentStartJavaScript(web, SPOOF_JS, setOf("*"))
+        } else {
+            Toast.makeText(this, "WebView не поддерживает document-start скрипты, обновите System WebView", Toast.LENGTH_LONG).show()
         }
+    }
+
+    private fun openUrl() {
+        injectAlways()
         var u = url.text.toString().trim()
+        if (u.isEmpty() || u == "https://") return
         if (!u.startsWith("http")) u = "https://$u"
         web.loadUrl(u)
+    }
+
+    private fun openSearch() {
+        injectAlways()
+        val q = query.text.toString().trim()
+        if (q.isEmpty()) return
+        web.loadUrl("https://www.google.com/search?q=" + Uri.encode(q))
     }
 
     private fun bars(show: Boolean) {
@@ -246,15 +269,13 @@ class MainActivity : AppCompatActivity() {
         if (show) c.show(WindowInsetsCompat.Type.systemBars()) else c.hide(WindowInsetsCompat.Type.systemBars())
     }
 
-    private fun buildScript(hard: Boolean) = SPOOF_JS.replace("__HARD__", hard.toString())
-
     companion object {
-        // Внимание: в JS нет символа доллара, чтобы Kotlin не пытался подставлять шаблоны.
+        // Жёсткий режим внедрён в единственный скрипт — он выполняется всегда.
+        // Внимание: в JS нет символа доллара, чтобы Kotlin не подставлял шаблоны.
         private val SPOOF_JS = """
 (function () {
   if (window.__spoofInstalled) return;
   window.__spoofInstalled = true;
-  var HARD = __HARD__;
 
   var fake = new WeakMap();
   var origToString = Function.prototype.toString;
@@ -287,26 +308,26 @@ class MainActivity : AppCompatActivity() {
     document.addEventListener(n, stop, true);
   });
 
-  if (HARD) {
-    // 1) Function.prototype.toString выдаёт подменённые функции за native
-    var ts = function toString() {
-      return fake.has(this) ? fake.get(this) : origToString.call(this);
-    };
-    mark(ts, 'toString');
-    Function.prototype.toString = ts;
+  // --- жёсткий режим: маскируем сами следы подмены ---
 
-    // 2) чистый iframe (приём детектора) тоже получает подмену
-    var done = new WeakSet();
-    var d = Object.getOwnPropertyDescriptor(HTMLIFrameElement.prototype, 'contentWindow');
-    var og = d.get;
-    var ng = function () {
-      var w = og.call(this);
-      if (w && !done.has(w)) { done.add(w); patchDoc(w); }
-      return w;
-    };
-    mark(ng, 'get contentWindow');
-    Object.defineProperty(HTMLIFrameElement.prototype, 'contentWindow', { get: ng, configurable: true, enumerable: d.enumerable });
-  }
+  // 1) Function.prototype.toString выдаёт подменённые функции за native
+  var ts = function toString() {
+    return fake.has(this) ? fake.get(this) : origToString.call(this);
+  };
+  mark(ts, 'toString');
+  Function.prototype.toString = ts;
+
+  // 2) чистый iframe (приём детектора для сверки с "эталоном") тоже получает подмену
+  var done = new WeakSet();
+  var d = Object.getOwnPropertyDescriptor(HTMLIFrameElement.prototype, 'contentWindow');
+  var og = d.get;
+  var ng = function () {
+    var w = og.call(this);
+    if (w && !done.has(w)) { done.add(w); patchDoc(w); }
+    return w;
+  };
+  mark(ng, 'get contentWindow');
+  Object.defineProperty(HTMLIFrameElement.prototype, 'contentWindow', { get: ng, configurable: true, enumerable: d.enumerable });
 })();
 """
     }
