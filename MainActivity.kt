@@ -58,6 +58,7 @@ class MainActivity : AppCompatActivity() {
     private lateinit var toggleBtn: Button
     private var panelHeight = 0
     private var panelVisible = true
+    private var pageOpened = false
     private var handler: ScriptHandler? = null
     private var customView: View? = null
     private var customCb: WebChromeClient.CustomViewCallback? = null
@@ -162,7 +163,15 @@ class MainActivity : AppCompatActivity() {
             settings.userAgentString = WebSettings.getDefaultUserAgent(this@MainActivity)
                 .replace("; wv", "")
                 .replace(Regex("Version/[0-9.]+ "), "")
-            webViewClient = WebViewClient()
+            webViewClient = object : WebViewClient() {
+                // Пока открыта любая страница, строка адреса всегда показывает её реальную ссылку,
+                // а панель при первом же открытии страницы переезжает наверх.
+                override fun onPageFinished(view: WebView?, loadedUrl: String?) {
+                    super.onPageFinished(view, loadedUrl)
+                    loadedUrl?.let { url.setText(it) }
+                    movePanelToTopOnce()
+                }
+            }
             webChromeClient = object : WebChromeClient() {
                 // Без этого document.documentElement.requestFullscreen() в WebView не работает
                 override fun onShowCustomView(view: View, callback: CustomViewCallback) {
@@ -210,6 +219,19 @@ class MainActivity : AppCompatActivity() {
                 }
             }
         })
+    }
+
+    /** Пока страниц не открыто, панель стоит по центру; при первом открытии переезжает наверх. */
+    private fun movePanelToTopOnce() {
+        if (pageOpened) return
+        pageOpened = true
+        val lp = panel.layoutParams as FrameLayout.LayoutParams
+        lp.width = ViewGroup.LayoutParams.MATCH_PARENT
+        lp.gravity = Gravity.TOP
+        lp.topMargin = dp(10)
+        lp.leftMargin = dp(12)
+        lp.rightMargin = dp(12)
+        panel.layoutParams = lp
     }
 
     private fun togglePanel() {
