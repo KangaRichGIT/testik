@@ -168,7 +168,7 @@ class MainActivity : AppCompatActivity() {
                 // а панель при первом же открытии страницы переезжает наверх.
                 override fun onPageFinished(view: WebView?, loadedUrl: String?) {
                     super.onPageFinished(view, loadedUrl)
-                    loadedUrl?.let { url.setText(it) }
+                    loadedUrl?.let { this@MainActivity.url.setText(it) }
                     movePanelToTopOnce()
                 }
             }
